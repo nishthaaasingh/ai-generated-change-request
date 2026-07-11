@@ -1,9 +1,0 @@
-{
-  "ticket_id": "SR-1481560",
-  "type": "Service Request",
-  "subject": "Regular Patching",
-  "description": "Perform monthly security patching on Tata Play OTT Infrastructure EC2 instances to apply the latest operating system updates and security fixes.",
-  "priority": "Low",
-  "company": "Tata Play OTT Infrastructure",
-  "service": "EC2"
-}
