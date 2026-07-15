@@ -1,49 +1,49 @@
 import re
 
 
-def parse_ai_change(text: str):
+HEADINGS = [
+    "Change Subject",
+    "Change Description",
+    "Reason for Change",
+    "Impact",
+    "Rollout Plan",
+    "Rollback Plan",
+    "Validation & Testing",
+]
 
-    headings = [
-        "Reason for Change",
-        "Impact",
-        "Rollout Plan",
-        "Rollback Plan",
-        "Validation & Testing"
-    ]
+
+def parse_ai_change(text: str):
 
     sections = {}
 
-    for i, heading in enumerate(headings):
+    # Build regex that matches any heading
+    heading_pattern = "|".join(re.escape(h) for h in HEADINGS)
 
-        start = re.search(
-            rf"#+\s*{re.escape(heading)}",
-            text
-        )
+    pattern = re.compile(
+        rf"^\s*(?:#+\s*)?({heading_pattern})\s*$",
+        re.IGNORECASE | re.MULTILINE,
+    )
 
-        if not start:
-            sections[heading] = ""
-            continue
+    matches = list(pattern.finditer(text))
 
-        start_index = start.end()
+    if not matches:
+        return {heading: "" for heading in HEADINGS}
 
-        if i < len(headings) - 1:
+    for i, match in enumerate(matches):
 
-            end = re.search(
-                rf"#+\s*{re.escape(headings[i + 1])}",
-                text[start_index:]
-            )
+        heading = match.group(1)
 
-            if end:
-                end_index = start_index + end.start()
-            else:
-                end_index = len(text)
+        start = match.end()
 
+        if i + 1 < len(matches):
+            end = matches[i + 1].start()
         else:
-            end_index = len(text)
+            end = len(text)
 
-        sections[heading] = (
-            text[start_index:end_index]
-            .strip()
-        )
+        sections[heading] = text[start:end].strip()
+
+    # Ensure every heading exists
+    for heading in HEADINGS:
+        sections.setdefault(heading, "")
 
     return sections

@@ -1,5 +1,3 @@
-from fastapi import HTTPException
-
 from app.services.freshservice import FreshserviceClient
 from app.services.bedrock import BedrockClient
 from app.prompts.prompt import PROMPT_TEMPLATE
@@ -14,75 +12,146 @@ class ChangeService:
         self.freshservice = FreshserviceClient()
         self.bedrock = BedrockClient()
 
-    def generate_change(self, ticket_id: int):
+    # ---------------------------------------------------------
+    # Generate AI Preview
+    # ---------------------------------------------------------
 
-        # ----------------------------------
-        # Get Ticket
-        # ----------------------------------
+    def generate_preview(self, ticket_id: int):
+
+        # Fetch Ticket
 
         response = self.freshservice.get_ticket(ticket_id)
         ticket = response["ticket"]
 
-        # ----------------------------------
-        # Validate Ticket Type
-        # ----------------------------------
-
         ticket_type = (ticket.get("type") or "").strip()
 
+        # Only show warning if not SR
+
+        warning = None
+
         if ticket_type.lower() != "service request":
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "message": "Change Request can only be generated for Service Request tickets.",
-                    "ticket_id": ticket_id,
-                    "ticket_type": ticket_type
-                }
+
+            warning = (
+                f"This ticket is '{ticket_type}'. "
+                "It is recommended to generate a Change Request from a Service Request."
             )
 
-        # ----------------------------------
         # Generate Prompt
-        # ----------------------------------
 
         prompt = PROMPT_TEMPLATE.format(
             subject=ticket.get("subject", ""),
             description=ticket.get("description_text", ""),
             priority=ticket.get("priority", ""),
-            type=ticket_type
+            type=ticket_type,
         )
 
-        # ----------------------------------
-        # Generate AI Change Request
-        # ----------------------------------
+        # Generate AI
 
-        ai_change = self.bedrock.generate_change_request(prompt)
+        ai_response = self.bedrock.generate_change_request(prompt)
 
-        # ----------------------------------
-        # Parse AI Sections
-        # ----------------------------------
-
-        sections = parse_ai_change(ai_change)
-
-        print("\n========== AI SECTIONS ==========")
-        print(sections.keys())
-
-        # ----------------------------------
-        # Load Default Values
-        # ----------------------------------
+        parsed = parse_ai_change(ai_response)
 
         defaults = get_change_defaults()
 
-        # ----------------------------------
-        # Create Change Payload
-        # ----------------------------------
+        return {
+
+            "warning": warning,
+
+            "ticket": ticket,
+
+            "sections": {
+
+                "Change Subject":
+                    parsed.get(
+                        "Change Subject",
+                        ticket.get("subject", "")
+                    ),
+
+                "Change Description":
+                    parsed.get(
+                        "Change Description",
+                        ""
+                    ),
+
+                "Reason for Change":
+                    parsed.get(
+                        "Reason for Change",
+                        ""
+                    ),
+
+                "Impact":
+                    parsed.get(
+                        "Impact",
+                        ""
+                    ),
+
+                "Rollout Plan":
+                    parsed.get(
+                        "Rollout Plan",
+                        ""
+                    ),
+
+                "Rollback Plan":
+                    parsed.get(
+                        "Rollback Plan",
+                        ""
+                    ),
+
+                "Validation & Testing":
+                    parsed.get(
+                        "Validation & Testing",
+                        ""
+                    ),
+
+                # Editable fields
+
+                "tested_on_non_prod":
+                    defaults["custom_fields"]["tested_on_non_prod"],
+
+                "planned_start_date":
+                    defaults["planned_start_date"],
+
+                "planned_end_date":
+                    defaults["planned_end_date"],
+
+                "service":
+                    defaults["custom_fields"]["msf_services"][0]
+
+            }
+
+        }
+
+    # ---------------------------------------------------------
+    # Create Change
+    # ---------------------------------------------------------
+
+    def create_change(
+        self,
+        ticket_id: int,
+        sections: dict,
+    ):
+
+        response = self.freshservice.get_ticket(ticket_id)
+
+        ticket = response["ticket"]
+
+        defaults = get_change_defaults()
+
+        # -------------------------------------------------
+        # Create Payload
+        # -------------------------------------------------
 
         payload = {
 
-            "subject": ticket["subject"],
+            "subject": sections.get(
+                "Change Subject",
+                ticket["subject"]
+            ),
 
             "description": html(
                 sections.get(
                     "Change Description",
-                    sections.get("Reason for Change", "")
+                    ""
                 )
             ),
 
@@ -96,9 +165,15 @@ class ChangeService:
 
             "change_type": defaults["change_type"],
 
-            "planned_start_date": defaults["planned_start_date"],
+            "planned_start_date": (
+                sections.get("planned_start_date")
+                or defaults["planned_start_date"]
+            ),
 
-            "planned_end_date": defaults["planned_end_date"],
+            "planned_end_date": (
+                sections.get("planned_end_date")
+                or defaults["planned_end_date"]
+            ),
 
             "requester_id": ticket["requester_id"],
 
@@ -108,110 +183,143 @@ class ChangeService:
 
             "agent_id": defaults["agent_id"],
 
-            "custom_fields": defaults["custom_fields"]
+            "custom_fields": {
+
+                "environment": "PROD",
+
+                "tested_on_non_prod": sections.get(
+                    "tested_on_non_prod",
+                    "Yes"
+                ),
+
+                "cost_impact": "No",
+
+                "msf_services": [
+
+                    sections.get(
+                        "service",
+                        "Security Group"
+                    )
+
+                ]
+
+            }
 
         }
 
-        # ----------------------------------
-        # Create Change Request
-        # ----------------------------------
-
-        print("========== FINAL CHANGE PAYLOAD ==========")
+        print("\n========== CREATE PAYLOAD ==========")
         print(payload)
 
-        try:
-            change = self.freshservice.create_change(payload)
+        # -------------------------------------------------
+        # Create Change
+        # -------------------------------------------------
 
-            change_id = change["change"]["id"]
+        change = self.freshservice.create_change(payload)
 
-            print("Created Change ID:", change_id)
+        change_id = change["change"]["id"]
 
-        except Exception as e:
-            print("CHANGE CREATION FAILED:", e)
-            raise
+        print(f"\nCreated Change ID: {change_id}")
 
-        # ----------------------------------
-        # Populate Planning Fields
-        # ----------------------------------
+        # -------------------------------------------------
+        # Planning Fields
+        # -------------------------------------------------
 
         planning_payload = {
 
             "planning_fields": {
 
                 "change_reason": {
+
                     "description": html(
-                        sections["Reason for Change"]
+
+                        sections.get(
+                            "Reason for Change",
+                            ""
+                        )
+
                     )
+
                 },
 
                 "change_impact": {
+
                     "description": html(
-                        sections["Impact"]
+
+                        sections.get(
+                            "Impact",
+                            ""
+                        )
+
                     )
+
                 },
 
                 "change_plan": {
+
                     "description": html(
-                        sections["Rollout Plan"]
+
+                        sections.get(
+                            "Rollout Plan",
+                            ""
+                        )
+
                     )
+
                 },
 
                 "backout_plan": {
+
                     "description": html(
-                        sections["Rollback Plan"]
+
+                        sections.get(
+                            "Rollback Plan",
+                            ""
+                        )
+
                     )
+
                 }
 
             }
 
         }
 
-        # ----------------------------------
-        # Validation & Testing
-        # ----------------------------------
+        self.freshservice.update_change(
+            change_id,
+            planning_payload,
+        )
+
+        # -------------------------------------------------
+        # Validation
+        # -------------------------------------------------
 
         validation_payload = {
 
             "description": html(
-                sections["Validation & Testing"]
+
+                sections.get(
+                    "Validation & Testing",
+                    ""
+                )
+
             )
 
         }
 
-        # ----------------------------------
-        # Update Planning Fields
-        # ----------------------------------
-
-        self.freshservice.update_change(
-            change_id,
-            planning_payload
-        )
-
-
-        # ----------------------------------
-        # Update Validation & Testing
-        # Internal Freshservice API
-        # ----------------------------------
-
         self.freshservice.update_validation_field(
             change_id,
-            validation_payload
+            validation_payload,
         )
 
-
-        # ----------------------------------
+        # -------------------------------------------------
         # Response
-        # ----------------------------------
+        # -------------------------------------------------
 
         return {
 
             "message": "Change Request created successfully.",
 
             "ticket_id": ticket_id,
-
-            "ticket_type": ticket_type,
-
-            "ticket_subject": ticket["subject"],
 
             "change_id": change_id,
 

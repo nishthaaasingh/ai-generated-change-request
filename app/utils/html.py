@@ -8,7 +8,7 @@ def html(text: str):
         return ""
 
     # Escape HTML
-    text = html_lib.escape(text)
+    text = html_lib.escape(text, quote=False)
 
     # Remove markdown bold
     text = text.replace("**", "")

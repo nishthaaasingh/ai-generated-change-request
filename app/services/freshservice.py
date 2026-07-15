@@ -102,38 +102,3 @@ class FreshserviceClient:
         response.raise_for_status()
 
         return response
-
-
-#       def associate_ticket_with_change(self, change_id, ticket_id):
-
-        url = (
-            f"{self.base_url}"
-            f"/api/_/changes/{change_id}/tickets/associate"
-        )
-
-        headers = {
-            "Content-Type": "application/json",
-            "Cookie": FRESHSERVICE_COOKIE_2,
-            "X-CSRF-Token": FRESHSERVICE_CSRF_TOKEN
-        }
-
-        payload = {
-            "item_ids": [ticket_id],
-            "module_type": "ticket"
-        }
-
-        response = requests.put(
-            url,
-            headers=headers,
-            json=payload
-        )
-
-        print("\n========== ASSOCIATE TICKET WITH CHANGE ==========")
-        print("URL:", url)
-        print("Payload:", payload)
-        print("Status:", response.status_code)
-        print("Response:", response.text)
-
-        response.raise_for_status()
-
-        return response.json()
