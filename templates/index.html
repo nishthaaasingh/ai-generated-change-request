@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>AI Change Request Generator</title>
+
+    <style>
+
+        body{
+            font-family: Arial;
+            background:#f5f5f5;
+            padding:40px;
+        }
+
+        .container{
+
+            width:600px;
+            margin:auto;
+            background:white;
+            padding:30px;
+            border-radius:10px;
+
+            box-shadow:0 0 10px rgba(0,0,0,.1);
+        }
+
+        input{
+
+            width:100%;
+            padding:10px;
+            font-size:16px;
+        }
+
+        button{
+
+            margin-top:20px;
+            padding:12px;
+            width:100%;
+
+            background:#007bff;
+
+            color:white;
+
+            border:none;
+
+            cursor:pointer;
+
+            font-size:16px;
+        }
+
+        pre{
+
+            margin-top:30px;
+
+            background:#f0f0f0;
+
+            padding:20px;
+
+            white-space:pre-wrap;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>AI Change Request Generator</h2>
+
+<input
+id="ticket"
+placeholder="Freshservice Ticket ID">
+
+<button onclick="generate()">
+
+Generate Change Request
+
+</button>
+
+<pre id="output"></pre>
+
+</div>
+
+<script>
+
+async function generate(){
+
+    let ticket=document.getElementById("ticket").value;
+
+    let output=document.getElementById("output");
+
+    output.innerHTML="Generating...";
+
+    let response=await fetch("/generate-cr/"+ticket,{
+        method:"POST"
+    });
+
+    let data=await response.json();
+
+    output.innerHTML=data.change_request;
+
+}
+
+</script>
+
+</body>
+
+</html>
