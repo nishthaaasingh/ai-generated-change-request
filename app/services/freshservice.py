@@ -3,8 +3,6 @@ import requests
 from app.config import (
     FRESHSERVICE_BASE_URL,
     FRESHSERVICE_API_KEY,
-    #FRESHSERVICE_COOKIE,
-    #FRESHSERVICE_CSRF_TOKEN
 )
 
 

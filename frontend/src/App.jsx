@@ -11,7 +11,7 @@ import Login from "./components/Login";
 
 function App() {
   const [authed, setAuthed] = useState(
-    localStorage.getItem("acr_authed") === "true"
+    Boolean(localStorage.getItem("acr_token"))
   );
 
   const [page, setPage] = useState("home");
@@ -71,7 +71,7 @@ function App() {
   };
 
   const logout = () => {
-    localStorage.removeItem("acr_authed");
+    localStorage.removeItem("acr_token");
     setAuthed(false);
   };
 

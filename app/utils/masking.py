@@ -8,8 +8,6 @@ def mask_text(text: str) -> str:
 
     patterns = [
 
-        # AWS Account ID
-        (r"\b\d{12}\b", "[AWS_ACCOUNT_ID]"),
 
         # IPv4
         (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[IP_ADDRESS]"),
@@ -17,8 +15,6 @@ def mask_text(text: str) -> str:
         # Email
         (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "[EMAIL]"),
 
-        # EC2 Instance
-        (r"\bi-[0-9a-f]{8,17}\b", "[EC2_INSTANCE]"),
 
         # URLs
         (r"https?://[^\s\"'>]+", "[URL]"),

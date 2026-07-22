@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
@@ -7,11 +7,17 @@ from app.services.freshservice import FreshserviceClient
 from app.services.bedrock import BedrockClient
 from app.services.change_service import ChangeService
 from app import db
+from app import auth
 
 
 # -----------------------------
-# Request Model
+# Request Models
 # -----------------------------
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
 
 class CreateChangeRequest(BaseModel):
     ticket_id: int
@@ -73,13 +79,25 @@ def health():
     }
 
 
+@app.post("/auth/login")
+def login(request: LoginRequest):
+    if not auth.verify_credentials(request.username, request.password):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password.",
+        )
+
+    token = auth.create_token(request.username)
+    return {"token": token}
+
+
 @app.get("/ticket/{ticket_id}")
-def get_ticket(ticket_id: int):
+def get_ticket(ticket_id: int, user: str = Depends(auth.get_current_user)):
     return freshservice.get_ticket(ticket_id)
 
 
 @app.get("/logs")
-def get_logs():
+def get_logs(user: str = Depends(auth.get_current_user)):
     return {
         "summary": db.get_summary(),
         "logs": db.list_logs(),
@@ -87,7 +105,7 @@ def get_logs():
 
 
 @app.post("/generate-preview/{ticket_id}")
-def generate_preview(ticket_id: int):
+def generate_preview(ticket_id: int, user: str = Depends(auth.get_current_user)):
 
     try:
         return change_service.generate_preview(ticket_id)
@@ -100,7 +118,7 @@ def generate_preview(ticket_id: int):
 
 
 @app.post("/create-change")
-def create_change(request: CreateChangeRequest):
+def create_change(request: CreateChangeRequest, user: str = Depends(auth.get_current_user)):
 
     try:
 

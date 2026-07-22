@@ -96,13 +96,14 @@ export default function Sidebar({ page, onNavigate, onLogout }) {
         top: 0,
         bottom: 0,
         width: 220,
-        py: 3,
+        pt: 5,
+        pb: 3,
         px: 2,
         background: "#161245",
         zIndex: 10,
       }}
     >
-      <Stack spacing={4}>
+      <Stack spacing={5}>
         <Stack direction="row" spacing={1.25} alignItems="center" sx={{ px: 1 }}>
           <Box
             sx={{

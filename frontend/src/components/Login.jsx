@@ -10,6 +10,7 @@ import {
   Alert,
   InputAdornment,
   Chip,
+  CircularProgress,
 } from "@mui/material";
 import BoltRoundedIcon from "@mui/icons-material/BoltRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
@@ -19,8 +20,7 @@ import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import PsychologyRoundedIcon from "@mui/icons-material/PsychologyRounded";
 import RocketLaunchRoundedIcon from "@mui/icons-material/RocketLaunchRounded";
 
-const VALID_USERNAME = "admin";
-const VALID_PASSWORD = "nish";
+import api from "../api/api";
 
 const cardIn = keyframes`
   from { opacity: 0; transform: translateY(16px) scale(.98); }
@@ -85,17 +85,29 @@ export default function Login({ onSuccess }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (username === VALID_USERNAME && password === VALID_PASSWORD) {
-      localStorage.setItem("acr_authed", "true");
+    try {
+      setLoading(true);
       setError("");
+
+      const response = await api.post("/auth/login", {
+        username,
+        password,
+      });
+
+      localStorage.setItem("acr_token", response.data.token);
       onSuccess();
-    } else {
-      setError("Incorrect username or password.");
+    } catch (err) {
+      setError(
+        err.response?.data?.detail || "Incorrect username or password."
+      );
       setAttempt((a) => a + 1);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -288,6 +300,8 @@ export default function Login({ onSuccess }) {
               type="submit"
               fullWidth
               size="large"
+              disabled={loading}
+              startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}
               sx={{
                 py: 1.4,
                 color: "#fff",
@@ -299,9 +313,10 @@ export default function Login({ onSuccess }) {
                   boxShadow: "0 20px 40px rgba(79,70,229,.4)",
                   background: "linear-gradient(135deg,#5B21B6,#4338CA)",
                 },
+                "&.Mui-disabled": { color: "#fff", opacity: 0.7 },
               }}
             >
-              Sign in
+              {loading ? "Signing in..." : "Sign in"}
             </Button>
           </Stack>
         </Card>
