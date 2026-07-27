@@ -111,3 +111,20 @@ def get_summary():
         "failed": failed,
         "in_progress": in_progress,
     }
+
+def delete_log(log_id: int) -> bool:
+    conn = _connect()
+    cur = conn.execute("DELETE FROM logs WHERE id = ?", (log_id,))
+    conn.commit()
+    deleted = cur.rowcount > 0
+    conn.close()
+    return deleted
+
+
+def delete_all_logs() -> int:
+    conn = _connect()
+    cur = conn.execute("DELETE FROM logs")
+    conn.commit()
+    deleted_count = cur.rowcount
+    conn.close()
+    return deleted_count

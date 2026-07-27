@@ -1,6 +1,12 @@
 import { useState, useEffect } from "react";
 import { keyframes } from "@emotion/react";
 import api from "../api/api";
+import ApprovalCard from "./approvalcard";
+import Autocomplete from "@mui/material/Autocomplete";
+import dayjs from "dayjs";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { DateTimePicker } from "@mui/x-date-pickers/DateTimePicker";
 
 import {
   Card,
@@ -54,8 +60,9 @@ const [sections,setSections] = useState({});
 const [creating,setCreating] = useState(false);
 const [success,setSuccess] = useState(false);
 const [changeId,setChangeId] = useState(null);
-
-
+const [cabMembers, setCabMembers] = useState([]);
+const [selectedApprovers, setSelectedApprovers] = useState([]);
+const [errors, setErrors] = useState({});
 
 useEffect(()=>{
 
@@ -67,7 +74,21 @@ useEffect(()=>{
 
 },[preview]);
 
+useEffect(() => {
+  const fetchCabMembers = async () => {
+    try {
+      const response = await api.get("/cab-members");
 
+      console.log("CAB Members:", response.data);
+
+      setCabMembers(response.data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  fetchCabMembers();
+}, []);
 
 if(!preview)
  return null;
@@ -89,8 +110,39 @@ const handleChange=(field,value)=>{
 
 
 
+const validateMandatoryFields = () => {
+
+  const newErrors = {};
+
+  if (!sections.service || !sections.service.trim()) {
+    newErrors.service = "Service is mandatory";
+  }
+
+  if (!sections.tested_on_non_prod || !sections.tested_on_non_prod.trim()) {
+    newErrors.tested_on_non_prod = "Tested on Non Prod is mandatory";
+  }
+
+  if (!sections.planned_start_date) {
+    newErrors.planned_start_date = "Planned Start Date is mandatory";
+  }
+
+  if (!sections.planned_end_date) {
+    newErrors.planned_end_date = "Planned End Date is mandatory";
+  }
+
+  setErrors(newErrors);
+
+  return Object.keys(newErrors).length === 0;
+
+};
+
+
 const createChange=async()=>{
 
+if (!validateMandatoryFields()) {
+  alert("Please fill all mandatory fields before creating the Change Request.");
+  return;
+}
 
 try{
 
@@ -157,6 +209,8 @@ sections.planned_end_date
 ).toISOString()
 :
 "",
+
+approver_ids: selectedApprovers,
 
 log_id:
 preview.log_id || null,
@@ -649,13 +703,20 @@ p:1
         <TextField
         fullWidth
         select
+        required
         label="Service"
         value={sections.service || ""}
-        onChange={(e) =>
-            handleChange("service", e.target.value)
-        }
+        onChange={(e) => {
+            handleChange("service", e.target.value);
+            setErrors((prev) => ({ ...prev, service: undefined }));
+        }}
+        error={!!errors.service}
+        helperText={errors.service}
         sx={fieldStyle}
         >
+        <MenuItem value="" disabled>
+            <em>Select a service</em>
+        </MenuItem>
         <MenuItem value="Security Group">Security Group</MenuItem>
         <MenuItem value="EC2">EC2</MenuItem>
         <MenuItem value="EKS">EKS</MenuItem>
@@ -672,13 +733,20 @@ p:1
         <TextField
         fullWidth
         select
+        required
         label="Tested on Non Prod"
-        value={sections.tested_on_non_prod || "Yes"}
-        onChange={(e) =>
-            handleChange("tested_on_non_prod", e.target.value)
-        }
+        value={sections.tested_on_non_prod || ""}
+        onChange={(e) => {
+            handleChange("tested_on_non_prod", e.target.value);
+            setErrors((prev) => ({ ...prev, tested_on_non_prod: undefined }));
+        }}
+        error={!!errors.tested_on_non_prod}
+        helperText={errors.tested_on_non_prod}
         sx={fieldStyle}
         >
+        <MenuItem value="" disabled>
+            <em>Select an option</em>
+        </MenuItem>
         <MenuItem value="Yes">Yes</MenuItem>
         <MenuItem value="No">No</MenuItem>
         <MenuItem value="Not Required">Not Required</MenuItem>
@@ -697,22 +765,36 @@ p:1
         fontWeight: 500,
         }}
     >
-        Planned Start Date
+        Planned Start Date *
     </Typography>
 
-    <TextField
-        fullWidth
-        type="datetime-local"
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <DateTimePicker
         value={
-        sections.planned_start_date
-            ? sections.planned_start_date.replace("Z", "").slice(0, 16)
-            : ""
+          sections.planned_start_date
+            ? dayjs(sections.planned_start_date)
+            : null
         }
-        onChange={(e) =>
-        handleChange("planned_start_date", e.target.value)
-        }
-        sx={fieldStyle}
-    />
+        onChange={(newValue) => {
+          handleChange(
+            "planned_start_date",
+            newValue && newValue.isValid() ? newValue.toISOString() : ""
+          );
+          setErrors((prev) => ({ ...prev, planned_start_date: undefined }));
+        }}
+        format="MM/DD/YYYY, hh:mm A"
+        ampm
+        slotProps={{
+          textField: {
+            fullWidth: true,
+            required: true,
+            error: !!errors.planned_start_date,
+            helperText: errors.planned_start_date,
+            sx: fieldStyle,
+          },
+        }}
+      />
+    </LocalizationProvider>
 
     </Box>
     {/* Planned End Date */}
@@ -726,28 +808,76 @@ p:1
         fontWeight: 500,
         }}
     >
-        Planned End Date
+        Planned End Date *
     </Typography>
 
-    <TextField
-        fullWidth
-        type="datetime-local"
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <DateTimePicker
         value={
-        sections.planned_end_date
-            ? sections.planned_end_date.replace("Z", "").slice(0, 16)
-            : ""
+          sections.planned_end_date
+            ? dayjs(sections.planned_end_date)
+            : null
         }
-        onChange={(e) =>
-        handleChange("planned_end_date", e.target.value)
-        }
-        sx={fieldStyle}
+        onChange={(newValue) => {
+          handleChange(
+            "planned_end_date",
+            newValue && newValue.isValid() ? newValue.toISOString() : ""
+          );
+          setErrors((prev) => ({ ...prev, planned_end_date: undefined }));
+        }}
+        format="MM/DD/YYYY, hh:mm A"
+        ampm
+        slotProps={{
+          textField: {
+            fullWidth: true,
+            required: true,
+            error: !!errors.planned_end_date,
+            helperText: errors.planned_end_date,
+            sx: fieldStyle,
+          },
+        }}
+      />
+    </LocalizationProvider>
+
+    </Box>
+</Box>
+
+    <Box sx={{ mt: 4 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          mb: 1,
+          color: "text.secondary",
+          fontWeight: 500,
+        }}
+      >
+        CAB Approvers (Optional)
+      </Typography>
+
+      <Autocomplete
+  multiple
+  options={cabMembers}
+  getOptionLabel={(option) => option.name}
+  value={cabMembers.filter((m) => selectedApprovers.includes(m.id))}
+  onChange={(event, value) =>
+    setSelectedApprovers(value.map((m) => m.id))
+  }
+  renderInput={(params) => (
+    <TextField
+      {...params}
+      label="CAB Approvers "
     />
-
+  )}
+        sx={{
+          "& .MuiOutlinedInput-root": {
+            borderRadius: 4,
+          },
+        }}
+      />
     </Box>
-    </Box>
-
 
 </Card>
+
       <Box
         sx={{
           mt: 5,

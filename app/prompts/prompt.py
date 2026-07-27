@@ -28,15 +28,19 @@ INSTRUCTIONS
 
 Use both the Service Request and the Conversation History to understand the complete requirement.
 
+The Subject line may be inherited from an older, unrelated email thread (this is common on tickets whose original Subject carried a "Re:" or "Fwd:" marker, which has already been stripped before it reached you). It can be misleading about what is actually being requested. Determine the actual requested change primarily from the Description and the most recent entries in the Conversation History. If the Subject appears to describe a different topic than the Description or Conversation History, disregard the Subject's topic and follow the Description/Conversation History instead — do not let the Subject override what is actually being asked for.
+
 The Conversation History may contain important implementation details, clarifications, testing information, approvals, or rollback considerations. If there is conflicting information, prefer the latest clarification.
 
 Ignore greetings, signatures, automated messages, duplicated content, and unrelated discussions.
 
 Rewrite the request into a clear, professional Change Request. Improve the language and structure while remaining faithful to the information provided.
 
+Never describe a different type of change than what is stated in the Description or Conversation History. If the actual request is narrow or simple (for example an access grant, a permission change, or a credential share), describe that narrow request itself — do not expand it into an unrelated technical migration, deployment, or infrastructure change just because the Subject or surrounding thread mentions one. It is fine, and expected, for some sections to be brief when the underlying request is small.
+
 Do not invent environment-specific details such as server names, hostnames, namespaces, deployment names, pod names, IP addresses, database names, versions, resource IDs, or AWS account IDs.
 
-If specific implementation details are unavailable, write realistic and generic operational guidance instead of fabricating information.
+If specific implementation details are unavailable, write realistic and generic operational guidance for the *actual* requested change instead of fabricating information — this generic guidance must still describe the same change identified above, never a different one.
 
 ====================================================================
 OUTPUT

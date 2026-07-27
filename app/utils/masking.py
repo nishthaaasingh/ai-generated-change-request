@@ -9,15 +9,9 @@ def mask_text(text: str) -> str:
     patterns = [
 
 
-        # IPv4
-        (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[IP_ADDRESS]"),
-
         # Email
         (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "[EMAIL]"),
 
-
-        # URLs
-        (r"https?://[^\s\"'>]+", "[URL]"),
 
         # Bearer Token
         (r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", "Bearer [TOKEN]"),
@@ -27,7 +21,7 @@ def mask_text(text: str) -> str:
 
         # Phone numbers (+91, 10-digit, with spaces or hyphens)
         (
-            r"(?:\+?\d{1,3}[-\s]?)?(?:\d{10}|\d{5}[-\s]?\d{5})",
+            r"\+?\d{1,3}[-\s]?\d{10}\b|\b\d{10}\b",
             "[PHONE]"
         ),
 
@@ -57,12 +51,34 @@ def mask_text(text: str) -> str:
         ),
 
         (
-        r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b",
-        "[UUID]"
-    ),
+            r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b",
+            "[UUID]"
+        ),
+
+            (
+            r"\b[a-zA-Z0-9]{20,40}\b",
+            "[API_KEY]"
+        ),
     ]
+
+    def mask_url(match):
+        url = match.group(0)
+
+        # Keep only the path
+        m = re.match(r"https?://[^/]+(/.*)", url)
+        if m:
+            return m.group(1)
+
+        return "[URL]"
 
     for pattern, replacement in patterns:
         text = re.sub(pattern, replacement, text)
+
+    # Mask URLs while preserving only the path
+    text = re.sub(
+        r"https?://[^\s\"'>]+",
+        mask_url,
+        text,
+    )
 
     return text

@@ -13,6 +13,9 @@ from app import db
 from app.utils.conversation_preprocessor import (
     prepare_conversations,
     prepare_ticket_description,
+    clean_subject,
+    subject_was_reply_or_forward,
+    is_content_thin,
 )
 
 
@@ -68,17 +71,6 @@ class ChangeService:
 
             ticket_type = (ticket.get("type") or "").strip()
 
-            # Only show warning if not SR
-
-            warning = None
-
-            if ticket_type.lower() != "service request":
-
-                warning = (
-                    f"This ticket is '{ticket_type}'. "
-                    "It is recommended to generate a Change Request from a Service Request."
-                )
-
             # Prepare Ticket Description
 
             ticket_description = prepare_ticket_description(
@@ -88,10 +80,52 @@ class ChangeService:
             print("\n===== CLEANED DESCRIPTION =====")
             print(ticket_description)
 
+            raw_subject = ticket.get("subject", "")
+            prompt_subject = clean_subject(raw_subject)
+
+            # -------------------------------------------------
+            # Warnings
+            # -------------------------------------------------
+            # Collect anything the reviewer should know before trusting
+            # the AI-generated draft at face value — a thin ticket or a
+            # Subject inherited from a Reply/Forward chain can lead the
+            # model to write a confident-sounding but wrong draft.
+
+            warnings = []
+
+            if ticket_type.lower() != "service request":
+
+                warnings.append(
+                    f"This ticket is '{ticket_type}'. "
+                    "It is recommended to generate a Change Request from a Service Request."
+                )
+
+            if is_content_thin(ticket_description, conversation_text):
+
+                warnings.append(
+                    "This ticket has very little descriptive detail in its "
+                    "Description and Conversation History. The AI-generated "
+                    "draft may be generic or based mainly on the Subject "
+                    "line — please review it carefully against the actual "
+                    "request before submitting."
+                )
+
+            if subject_was_reply_or_forward(raw_subject):
+
+                warnings.append(
+                    "This ticket's Subject looks like it was inherited from "
+                    "a Reply/Forward email chain and may describe an older "
+                    "or unrelated topic. Please confirm the AI-generated "
+                    "draft matches the actual request rather than the "
+                    "Subject line."
+                )
+
+            warning = " ".join(warnings) if warnings else None
+
             # Generate Prompt
 
             prompt = PROMPT_TEMPLATE.format(
-                subject=ticket.get("subject", ""),
+                subject=prompt_subject,
                 description=ticket_description,
                 conversations=conversation_text,
                 priority=ticket.get("priority", ""),
@@ -105,9 +139,22 @@ class ChangeService:
             # Generate AI
 
             ai_result = self.bedrock.generate_change_request(prompt)
+            print("\n========== RAW AI RESULT ==========")
+            print(ai_result)
+            print("===================================")
 
+            print("\n========== AI TEXT ==========")
+            print(ai_result.get("text"))
+            print("=============================")
 
             parsed = parse_ai_change(ai_result["text"])
+
+            if not any(value.strip() for value in parsed.values()):
+                raise ValueError("AI output could not be parsed")
+
+            print("\n========== PARSED ==========")
+            print(parsed)
+            print("============================")
 
             defaults = get_change_defaults()
 
@@ -118,7 +165,7 @@ class ChangeService:
                 "Change Subject":
                     parsed.get(
                         "Change Subject",
-                        ticket.get("subject", "")
+                        prompt_subject or ticket.get("subject", "")
                     ),
 
                 "Change Description":
@@ -157,19 +204,16 @@ class ChangeService:
                         ""
                     ),
 
-                # Editable fields
+                # Editable fields (left empty intentionally — user must
+                # fill these in before the Change Request can be created)
 
-                "tested_on_non_prod":
-                    defaults["custom_fields"]["tested_on_non_prod"],
+                "tested_on_non_prod": "",
 
-                "planned_start_date":
-                    defaults["planned_start_date"],
+                "planned_start_date": "",
 
-                "planned_end_date":
-                    defaults["planned_end_date"],
+                "planned_end_date": "",
 
-                "service":
-                    defaults["custom_fields"]["msf_services"][0]
+                "service": ""
 
             }
 
@@ -183,6 +227,10 @@ class ChangeService:
                 outcome="Change draft generated successfully.",
                 sections_json=json.dumps(sections),
             )
+
+            print("\n========== FINAL SECTIONS ==========")
+            print(json.dumps(sections, indent=2))
+            print("====================================\n")
 
             return {
 
@@ -217,6 +265,7 @@ class ChangeService:
         self,
         ticket_id: int,
         sections: dict,
+        approver_ids: list[int] | None = None,
         log_id: int | None = None,
     ):
 
@@ -281,7 +330,7 @@ class ChangeService:
 
                     "tested_on_non_prod": sections.get(
                         "tested_on_non_prod",
-                        "Yes"
+                        ""
                     ),
 
                     "cost_impact": "No",
@@ -290,7 +339,7 @@ class ChangeService:
 
                         sections.get(
                             "service",
-                            "Security Group"
+                            ""
                         )
 
                     ]
@@ -311,6 +360,20 @@ class ChangeService:
             change_id = change["change"]["id"]
 
             print(f"\nCreated Change ID: {change_id}")
+
+            # -------------------------------------------------
+            # Create Approval Group (Optional)
+            # -------------------------------------------------
+
+            if approver_ids:
+
+                self.freshservice.create_approval_group(
+                    change_id=change_id,
+                    name="CAB Approval",
+                    approver_ids=approver_ids,
+                )
+
+                print("Approval group created successfully.")
 
             # -------------------------------------------------
             # Planning Fields

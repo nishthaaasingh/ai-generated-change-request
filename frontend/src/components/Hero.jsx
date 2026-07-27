@@ -7,15 +7,7 @@ import PsychologyRoundedIcon from "@mui/icons-material/PsychologyRounded";
 import EditNoteRoundedIcon from "@mui/icons-material/EditNoteRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 
-const float = keyframes`
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
-`;
 
-const pulse = keyframes`
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
-`;
 
 const fadeUp = keyframes`
   from { opacity: 0; transform: translateY(14px); }
@@ -38,8 +30,13 @@ function FloatingCard({ icon, title, subtitle, sx, delay = 0 }) {
         border: "1px solid #E6E3F5",
         boxShadow: "0 14px 30px rgba(30,27,75,.08)",
         minWidth: 160,
-        animation: `${float} 4.5s ease-in-out infinite`,
-        animationDelay: `${delay}s`,
+
+        transition: "all .25s ease",
+
+    "&:hover": {
+      transform: "translateY(-3px)",
+      boxShadow: "0 18px 40px rgba(30,27,75,.12)",
+    },
         ...sx,
       }}
     >
@@ -169,7 +166,11 @@ export default function Hero() {
                   justifyContent: "center",
                   background: "linear-gradient(135deg,#6D28D9,#4F46E5)",
                   boxShadow: "0 24px 50px rgba(79,70,229,.35)",
-                  animation: `${pulse} 3s ease-in-out infinite`,
+                  transition: "all .25s ease",
+
+                  "&:hover": {
+                    transform: "scale(1.03)",
+                  },
                 }}
               >
                 <Typography sx={{ color: "#fff", fontWeight: 800, fontSize: 32 }}>

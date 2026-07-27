@@ -10,6 +10,7 @@ class FreshserviceClient:
 
     def __init__(self):
         self.base_url = FRESHSERVICE_BASE_URL
+        self.api_key = FRESHSERVICE_API_KEY
         self.headers = {
             "Content-Type": "application/json"
         }
@@ -73,6 +74,51 @@ class FreshserviceClient:
                 break
 
         return all_conversations
+
+    def get_cabs(self):
+        response = requests.get(
+            f"{self.base_url}/api/v2/cabs",
+            auth=(self.api_key, "X"),
+        )
+        response.raise_for_status()
+        return response.json()["cabs"]
+
+    def get_cab_members(self, cab_id: int):
+        response = requests.get(
+            f"{self.base_url}/api/v2/cabs/{cab_id}",
+            params={"include": "member_details"},
+            auth=(self.api_key, "X"),
+        )
+
+        print(response.status_code)
+        print(response.text)
+
+        response.raise_for_status()
+
+        return response.json()["cab"]["member_details"]
+
+    def create_approval_group(
+        self,
+        change_id: int,
+        name: str,
+        approver_ids: list[int],
+    ):
+        payload = {
+            "name": name,
+            "approval_type": 1,
+            "email_content": "<p>Approval requested via AI Change Request</p>",
+            "approver_ids": approver_ids,
+        }
+
+        response = requests.post(
+            f"{self.base_url}/api/v2/changes/{change_id}/approval-groups",
+            auth=(self.api_key, "X"),
+            json=payload,
+        )
+
+        response.raise_for_status()
+
+        return response.json()
 
     def create_change(self, payload):
 

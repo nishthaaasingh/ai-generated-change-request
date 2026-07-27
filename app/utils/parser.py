@@ -1,6 +1,5 @@
 import re
 
-
 HEADINGS = [
     "Change Subject",
     "Change Description",
@@ -13,37 +12,21 @@ HEADINGS = [
 
 
 def parse_ai_change(text: str):
-
     sections = {}
 
-    # Build regex that matches any heading
-    heading_pattern = "|".join(re.escape(h) for h in HEADINGS)
+    for i, heading in enumerate(HEADINGS):
+        next_heading = HEADINGS[i + 1] if i < len(HEADINGS) - 1 else None
 
-    pattern = re.compile(
-        rf"^\s*(?:#+\s*)?({heading_pattern})\s*$",
-        re.IGNORECASE | re.MULTILINE,
-    )
-
-    matches = list(pattern.finditer(text))
-
-    if not matches:
-        return {heading: "" for heading in HEADINGS}
-
-    for i, match in enumerate(matches):
-
-        heading = match.group(1)
-
-        start = match.end()
-
-        if i + 1 < len(matches):
-            end = matches[i + 1].start()
+        if next_heading:
+            pattern = (
+                rf"{re.escape(heading)}\s*:?\s*"
+                rf"(.*?)"
+                rf"(?={re.escape(next_heading)}\s*:?)"
+            )
         else:
-            end = len(text)
+            pattern = rf"{re.escape(heading)}\s*:?\s*(.*)"
 
-        sections[heading] = text[start:end].strip()
-
-    # Ensure every heading exists
-    for heading in HEADINGS:
-        sections.setdefault(heading, "")
+        match = re.search(pattern, text, re.DOTALL | re.IGNORECASE)
+        sections[heading] = match.group(1).strip() if match else ""
 
     return sections

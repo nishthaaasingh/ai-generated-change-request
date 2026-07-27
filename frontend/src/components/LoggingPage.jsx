@@ -13,7 +13,9 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
+  DialogActions,
   Divider,
+  Button,
 } from "@mui/material";
 
 import ListAltRoundedIcon from "@mui/icons-material/ListAltRounded";
@@ -25,6 +27,8 @@ import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
+import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
+import DeleteSweepRoundedIcon from "@mui/icons-material/DeleteSweepRounded";
 
 import api from "../api/api";
 
@@ -90,6 +94,10 @@ export default function LoggingPage() {
   const [selected, setSelected] = useState(null);
   const [draftOpen, setDraftOpen] = useState(false);
 
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteLog, setConfirmDeleteLog] = useState(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+
   const load = async () => {
     try {
       setLoading(true);
@@ -107,6 +115,40 @@ export default function LoggingPage() {
   useEffect(() => {
     load();
   }, []);
+
+  const handleDeleteLog = async (log) => {
+    try {
+      setDeleting(true);
+      await api.delete(`/logs/${log.id}`);
+
+      setLogs((prev) => prev.filter((l) => l.id !== log.id));
+      if (selected?.id === log.id) setSelected(null);
+
+      const res = await api.get("/logs");
+      setSummary(res.data.summary || {});
+    } catch (err) {
+      setError(err.response?.data?.detail || "Unable to delete log.");
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteLog(null);
+    }
+  };
+
+  const handleDeleteAllLogs = async () => {
+    try {
+      setDeleting(true);
+      await api.delete("/logs");
+
+      setLogs([]);
+      setSelected(null);
+      setSummary({ total: 0, success: 0, failed: 0, in_progress: 0 });
+    } catch (err) {
+      setError(err.response?.data?.detail || "Unable to clear logs.");
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteAll(false);
+    }
+  };
 
   const filtered = logs.filter((log) => {
     const matchesStatus = status === "all" || log.status === status;
@@ -139,16 +181,35 @@ export default function LoggingPage() {
           </Typography>
         </Box>
 
-        <IconButton
-          onClick={load}
-          sx={{
-            border: "1px solid #E6E3F5",
-            borderRadius: 3,
-            color: "#6D28D9",
-          }}
-        >
-          <RefreshRoundedIcon fontSize="small" />
-        </IconButton>
+        <Stack direction="row" spacing={1.5}>
+          <Button
+            onClick={() => setConfirmDeleteAll(true)}
+            disabled={logs.length === 0}
+            startIcon={<DeleteSweepRoundedIcon fontSize="small" />}
+            sx={{
+              border: "1px solid #FEE9E9",
+              borderRadius: 3,
+              color: "#DC2626",
+              textTransform: "none",
+              fontWeight: 600,
+              "&:hover": { background: "#FFF6F6" },
+              "&.Mui-disabled": { color: "#C9C6DC", border: "1px solid #E6E3F5" },
+            }}
+          >
+            Clear all
+          </Button>
+
+          <IconButton
+            onClick={load}
+            sx={{
+              border: "1px solid #E6E3F5",
+              borderRadius: 3,
+              color: "#6D28D9",
+            }}
+          >
+            <RefreshRoundedIcon fontSize="small" />
+          </IconButton>
+        </Stack>
       </Stack>
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2.5} sx={{ mb: 3 }}>
@@ -295,9 +356,21 @@ export default function LoggingPage() {
                           </td>
                           <td>{log.duration_seconds != null ? `${log.duration_seconds}s` : "—"}</td>
                           <td>
-                            <IconButton size="small" sx={{ color: "#A6A2C2" }}>
-                              <VisibilityRoundedIcon fontSize="small" />
-                            </IconButton>
+                            <Stack direction="row" spacing={0.5}>
+                              <IconButton size="small" sx={{ color: "#A6A2C2" }}>
+                                <VisibilityRoundedIcon fontSize="small" />
+                              </IconButton>
+                              <IconButton
+                                size="small"
+                                sx={{ color: "#A6A2C2", "&:hover": { color: "#DC2626" } }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteLog(log);
+                                }}
+                              >
+                                <DeleteRoundedIcon fontSize="small" />
+                              </IconButton>
+                            </Stack>
                           </td>
                         </tr>
                       );
@@ -314,9 +387,18 @@ export default function LoggingPage() {
             <Paper elevation={0} sx={{ p: 3, borderRadius: 5, border: "1px solid #E6E3F5" }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
                 <Typography sx={{ fontWeight: 700, color: "#1E1B4B" }}>Log Details</Typography>
-                <IconButton size="small" onClick={() => setSelected(null)}>
-                  <CloseRoundedIcon fontSize="small" />
-                </IconButton>
+                <Stack direction="row" spacing={0.5}>
+                  <IconButton
+                    size="small"
+                    sx={{ color: "#A6A2C2", "&:hover": { color: "#DC2626" } }}
+                    onClick={() => setConfirmDeleteLog(selected)}
+                  >
+                    <DeleteRoundedIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton size="small" onClick={() => setSelected(null)}>
+                    <CloseRoundedIcon fontSize="small" />
+                  </IconButton>
+                </Stack>
               </Stack>
 
               {(() => {
@@ -440,6 +522,78 @@ export default function LoggingPage() {
                 </Box>
               ))}
         </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!confirmDeleteLog}
+        onClose={() => setConfirmDeleteLog(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>Delete this log?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 14, color: "#635F80" }}>
+            {confirmDeleteLog
+              ? `This will permanently remove log ${confirmDeleteLog.request_id} (SR-${confirmDeleteLog.ticket_id}). This can't be undone.`
+              : ""}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            onClick={() => setConfirmDeleteLog(null)}
+            sx={{ textTransform: "none", color: "#635F80" }}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={() => handleDeleteLog(confirmDeleteLog)}
+            disabled={deleting}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              color: "#fff",
+              background: "#DC2626",
+              "&:hover": { background: "#B91C1C" },
+            }}
+          >
+            {deleting ? "Deleting..." : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={confirmDeleteAll}
+        onClose={() => setConfirmDeleteAll(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>Clear all logs?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 14, color: "#635F80" }}>
+            This will permanently remove all {logs.length} logged run(s). This can't be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            onClick={() => setConfirmDeleteAll(false)}
+            sx={{ textTransform: "none", color: "#635F80" }}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleDeleteAllLogs}
+            disabled={deleting}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              color: "#fff",
+              background: "#DC2626",
+              "&:hover": { background: "#B91C1C" },
+            }}
+          >
+            {deleting ? "Deleting..." : "Delete all"}
+          </Button>
+        </DialogActions>
       </Dialog>
     </Box>
   );
