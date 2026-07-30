@@ -82,4 +82,13 @@ def mask_text(text: str) -> str:
         text,
     )
 
+    # Mask passwords
+    text = re.sub(
+        r"(?i)\b(password|passwd|pwd|passcode)\b"
+        r"(\s*[:=-]\s*)"
+        r"([^\s,;]+)",
+        r"\1\2[PASSWORD]",
+        text,
+    )
+
     return text
