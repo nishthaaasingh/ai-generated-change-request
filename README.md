@@ -219,11 +219,29 @@ Project structure
 │       ├── masking.py
 │       ├── parser.py
 │       └── html.py
+├── docs
+│   ├── architecture.md
+│   ├── deployment.md
+│   ├── model-card.md
+│   ├── security.md
+│   ├── user-guide.md
+│   └── images
 ├── frontend
 │   ├── src
 │   └── package.json
+├── Prompt_history.md
 ├── requirements.txt
 └── README.md
+
+## Documentation
+
+Detailed documentation is available in the `docs/` directory:
+
+- [System Architecture](docs/architecture.md)
+- [User Guide](docs/user-guide.md)
+- [Model Card](docs/model-card.md)
+- [Security and Compliance](docs/security.md)
+- [Deployment Guide](docs/deployment.md)
 
 Prerequisites
 
@@ -487,11 +505,6 @@ CAB approval selection
 
 Generation logs and token usage
 <img width="1856" height="1049" alt="image" src="https://github.com/user-attachments/assets/5f5ee48d-9579-4873-9968-2b707fc5f724" />
-
-
-Author
-
-Nishtha Singh
 
 License
 
