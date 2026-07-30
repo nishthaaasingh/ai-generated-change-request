@@ -59,6 +59,7 @@ def mask_text(text: str) -> str:
             r"\b[a-zA-Z0-9]{20,40}\b",
             "[API_KEY]"
         ),
+
     ]
 
     def mask_url(match):

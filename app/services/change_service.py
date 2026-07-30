@@ -8,12 +8,16 @@ from app.prompts.prompt import PROMPT_TEMPLATE
 from app.defaults import get_change_defaults
 from app.utils.parser import parse_ai_change
 from app.utils.html import html
-from app.config import MODEL_ID
+from app.config import (
+    MODEL_ID,
+    COMPRESSION_MODEL_ID,
+    COMPRESSION_THRESHOLD_TOKENS,
+)
 from app import db
 from app.utils.conversation_preprocessor import (
+    clean_subject,
     prepare_conversations,
     prepare_ticket_description,
-    clean_subject,
     subject_was_reply_or_forward,
     is_content_thin,
 )
@@ -54,31 +58,155 @@ class ChangeService:
             response = self.freshservice.get_ticket(ticket_id)
             ticket = response["ticket"]
 
-            conversations = self.freshservice.get_ticket_conversations(ticket_id)
+            conversations = (
+                self.freshservice
+                .get_ticket_conversations(ticket_id)
+            )
 
-            conversation_text = prepare_conversations(conversations)
+            # Share this set between Description and Conversation History.
+            # Email messages already found in the Description will not be
+            # repeated in the conversations.
+            seen_email_segments = set()
 
+            # Process the complete Description first.
+            ticket_description = prepare_ticket_description(
+                ticket.get("description_text", ""),
+                seen_segments=seen_email_segments,
+            )
+
+            # Then process conversations and remove repeated email segments.
+            conversation_text = prepare_conversations(
+                conversations,
+                seen_segments=seen_email_segments,
+            )
+            
+            # -------------------------------------------------
+            # Threshold-based compression
+            # -------------------------------------------------
+
+            content_for_generation = (
+                f"DESCRIPTION\n"
+                f"{ticket_description}\n\n"
+                f"CONVERSATION HISTORY\n"
+                f"{conversation_text}"
+            )
+
+            cleaned_token_count = self.bedrock.count_tokens(
+                content_for_generation
+            )
+
+            print("\n===== TOKEN THRESHOLD CHECK =====")
+            print(f"Cleaned content tokens: {cleaned_token_count}")
+            print(
+                f"Compression threshold: "
+                f"{COMPRESSION_THRESHOLD_TOKENS}"
+            )
+            print("=================================\n")
+
+            prompt_description = ticket_description
+            prompt_conversations = conversation_text
+
+            compression_used = False
+            compression_input_tokens = 0
+            compression_output_tokens = 0
+
+            if cleaned_token_count > COMPRESSION_THRESHOLD_TOKENS:
+                print(
+                    f"\nTicket exceeds "
+                    f"{COMPRESSION_THRESHOLD_TOKENS} tokens. "
+                    f"Compressing with {COMPRESSION_MODEL_ID}."
+                )
+
+                compression_result = (
+                    self.bedrock.compress_ticket(
+                        content_for_generation
+                    )
+                )
+
+                compressed_content = (
+                    compression_result.get("text")
+                    or ""
+                ).strip()
+
+                if not compressed_content:
+                    raise ValueError(
+                        "Ticket compression returned empty content"
+                    )
+
+                compression_used = True
+
+                compression_input_tokens = (
+                    compression_result.get(
+                        "input_tokens",
+                        0,
+                    )
+                    or 0
+                )
+
+                compression_output_tokens = (
+                    compression_result.get(
+                        "output_tokens",
+                        0,
+                    )
+                    or 0
+                )
+
+                prompt_description = (
+                    "The following factual ledger was created from "
+                    "the complete cleaned Description and Conversation "
+                    "History. Use every included detail:\n\n"
+                    f"{compressed_content}"
+                )
+
+                prompt_conversations = (
+                    "The complete Conversation History has been "
+                    "consolidated into the factual ledger above."
+                )
+
+                print("\n===== COMPRESSION COMPLETE =====")
+                print(
+                    f"Compression input tokens: "
+                    f"{compression_input_tokens}"
+                )
+                print(
+                    f"Compression output tokens: "
+                    f"{compression_output_tokens}"
+                )
+                print(
+                    f"Compressed characters: "
+                    f"{len(compressed_content)}"
+                )
+                print("================================\n")
+
+            else:
+                print(
+                    "Compression not required. "
+                    "Using the full cleaned content."
+                )
+
+          
             print("\n===== CONVERSATIONS FETCHED =====")
             print(f"Count: {len(conversations)}")
 
             print("\n===== CONVERSATION SUMMARY =====")
             print(f"Fetched: {len(conversations)}")
-            print(f"Characters after cleaning: {len(conversation_text)}")
+            print(
+                f"Characters after cleaning: "
+                f"{len(conversation_text)}"
+            )
 
             if conversation_text:
                 print("\nFirst 1000 characters:")
                 print(conversation_text[:1000])
 
-            ticket_type = (ticket.get("type") or "").strip()
-
-            # Prepare Ticket Description
-
-            ticket_description = prepare_ticket_description(
-                ticket.get("description_text", "")
-            )
-
             print("\n===== CLEANED DESCRIPTION =====")
             print(ticket_description)
+
+            ticket_type = (
+                ticket.get("type")
+                or ""
+            ).strip()
+
 
             raw_subject = ticket.get("subject", "")
             prompt_subject = clean_subject(raw_subject)
@@ -93,12 +221,6 @@ class ChangeService:
 
             warnings = []
 
-            if ticket_type.lower() != "service request":
-
-                warnings.append(
-                    f"This ticket is '{ticket_type}'. "
-                    "It is recommended to generate a Change Request from a Service Request."
-                )
 
             if is_content_thin(ticket_description, conversation_text):
 
@@ -126,8 +248,8 @@ class ChangeService:
 
             prompt = PROMPT_TEMPLATE.format(
                 subject=prompt_subject,
-                description=ticket_description,
-                conversations=conversation_text,
+                description=prompt_description,
+                conversations=prompt_conversations,
                 priority=ticket.get("priority", ""),
                 type=ticket_type,
             )
@@ -139,6 +261,49 @@ class ChangeService:
             # Generate AI
 
             ai_result = self.bedrock.generate_change_request(prompt)
+
+            final_input_tokens = (
+                ai_result.get("input_tokens", 0)
+                or 0
+            )
+
+            final_output_tokens = (
+                ai_result.get("output_tokens", 0)
+                or 0
+            )
+
+            total_input_tokens = (
+                compression_input_tokens
+                + final_input_tokens
+            )
+
+            total_output_tokens = (
+                compression_output_tokens
+                + final_output_tokens
+            )
+
+            print("\n===== TOTAL TOKEN USAGE =====")
+            print(f"Compression used: {compression_used}")
+            print(
+                f"Compression model input: "
+                f"{compression_input_tokens}"
+            )
+            print(
+                f"Compression model output: "
+                f"{compression_output_tokens}"
+            )
+            print(
+                f"Final model input: "
+                f"{final_input_tokens}"
+            )
+            print(
+                f"Final model output: "
+                f"{final_output_tokens}"
+            )
+            print(f"Total input tokens: {total_input_tokens}")
+            print(f"Total output tokens: {total_output_tokens}")
+            print("=============================\n")
+
             print("\n========== RAW AI RESULT ==========")
             print(ai_result)
             print("===================================")
@@ -222,8 +387,8 @@ class ChangeService:
                 subject=ticket.get("subject", ""),
                 status="success",
                 duration_seconds=duration,
-                input_tokens=ai_result["input_tokens"],
-                output_tokens=ai_result["output_tokens"],
+                input_tokens=total_input_tokens,
+                output_tokens=total_output_tokens,
                 outcome="Change draft generated successfully.",
                 sections_json=json.dumps(sections),
             )

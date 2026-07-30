@@ -7,6 +7,24 @@ load_dotenv()
 
 AWS_REGION = os.getenv("AWS_REGION")
 MODEL_ID = os.getenv("MODEL_ID")
+COMPRESSION_MODEL_ID = os.getenv(
+    "COMPRESSION_MODEL_ID",
+    "amazon.nova-micro-v1:0",
+)
+
+COMPRESSION_THRESHOLD_TOKENS = int(
+    os.getenv(
+        "COMPRESSION_THRESHOLD_TOKENS",
+        "20000",
+    )
+)
+
+COMPRESSION_MAX_OUTPUT_TOKENS = int(
+    os.getenv(
+        "COMPRESSION_MAX_OUTPUT_TOKENS",
+        "8000",
+    )
+)
 
 FRESHSERVICE_BASE_URL = os.getenv("FRESHSERVICE_BASE_URL")
 FRESHSERVICE_API_KEY = os.getenv("FRESHSERVICE_API_KEY")

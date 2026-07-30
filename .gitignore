@@ -64,3 +64,4 @@ build/
 *.pem
 *.key
 *.crt
+*.code-workspace

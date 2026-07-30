@@ -28,6 +28,8 @@ INSTRUCTIONS
 
 Use both the Service Request and the Conversation History to understand the complete requirement.
 
+Preserve every explicitly named API, endpoint, route, service, component, channel, resource, and configuration value from the Description and Conversation History.
+
 The Subject line may be inherited from an older, unrelated email thread (this is common on tickets whose original Subject carried a "Re:" or "Fwd:" marker, which has already been stripped before it reached you). It can be misleading about what is actually being requested. Determine the actual requested change primarily from the Description and the most recent entries in the Conversation History. If the Subject appears to describe a different topic than the Description or Conversation History, disregard the Subject's topic and follow the Description/Conversation History instead — do not let the Subject override what is actually being asked for.
 
 The Conversation History may contain important implementation details, clarifications, testing information, approvals, or rollback considerations. If there is conflicting information, prefer the latest clarification.
@@ -64,7 +66,7 @@ Validation & Testing
 
 Return plain text only.
 
-Do not use markdown, bullet points, numbered lists, tables, or separator lines.
+Bullet points may be used only when necessary to preserve a complete list of APIs, endpoints, routes, services or resources. Do not use Markdown tables or separator lines.
 
 ====================================================================
 WRITING GUIDELINES
